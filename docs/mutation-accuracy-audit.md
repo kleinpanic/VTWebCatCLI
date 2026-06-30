@@ -38,6 +38,10 @@ Mutation JSON now includes:
 - whether target classes/tests were explicit or inferred;
 - the formula used for the percentage: `killed / total`.
 
+The CS3114 mutation command also refuses to run if the profile mutator set
+drifts from `REMOVE_CONDITIONALS,AOD1,AOD2`, and it treats a missing or empty
+`mutations.csv` as a structured engine error rather than a zero-mutant success.
+
 The old `survivors` array is still present for compatibility, but consumers
 should prefer `status_counts`, `coverage.undetected`, and `undetected`.
 

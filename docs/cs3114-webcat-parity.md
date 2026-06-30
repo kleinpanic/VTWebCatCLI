@@ -17,7 +17,8 @@ The current CLI proves:
   official Web-CAT coverage calculation.
 - Local PIT mutation coverage for configured target classes and tests. The CLI
   now reports exact PIT status buckets so non-killed mutations are not all
-  collapsed into one vague category.
+  collapsed into one vague category, and it rejects mutator drift or empty PIT
+  CSV output before reporting success.
 - A `report` command that combines local checks and explicitly labels
   Web-CAT-only fields as unsupported.
 - JSON output suitable for editor or CI consumption.

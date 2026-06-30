@@ -109,6 +109,19 @@ cs3114_dependency_classpath() {
   printf '%s\n' "$cp_value"
 }
 
+cs3114_required_pit_mutators() {
+  printf '%s\n' "REMOVE_CONDITIONALS,AOD1,AOD2"
+}
+
+cs3114_pit_output() {
+  if [ -s /tmp/webcat-pit.err ]; then
+    cat /tmp/webcat-pit.err
+  fi
+  if [ -s /tmp/webcat-pit.out ]; then
+    cat /tmp/webcat-pit.out
+  fi
+}
+
 cs3114_compile() {
   root="$(project_root)"
   src_dir="$(abs_path "$WEBCAT_SRC" "$root")"
@@ -382,8 +395,10 @@ cs3114_mutate() {
   build_dir="$root/.webcat-build/classes"
   src_dir="$(abs_path "$WEBCAT_SRC" "$root")"
   student_jar="$(abs_path "${WEBCAT_STUDENT_JAR:-lib/student.jar}" "$root")"
-  junit_jar="$(abs_path "$WEBCAT_JUNIT_JAR" "$root")"
-  hamcrest_jar="$(abs_path "$WEBCAT_HAMCREST_JAR" "$root")"
+  junit_jar=""
+  hamcrest_jar=""
+  [ -n "$WEBCAT_JUNIT_JAR" ] && junit_jar="$(abs_path "$WEBCAT_JUNIT_JAR" "$root")"
+  [ -n "$WEBCAT_HAMCREST_JAR" ] && hamcrest_jar="$(abs_path "$WEBCAT_HAMCREST_JAR" "$root")"
   pit_dir="$(abs_path "$WEBCAT_PIT_DIR" "$root")"
   java_bin="$(cs3114_java_bin)"
   report_dir="$root/.webcat-pit-reports"
@@ -400,6 +415,11 @@ cs3114_mutate() {
     target_tests="$(cs3114_class_names "$src_dir" Test)"
     target_tests_inferred=true
   fi
+  required_mutators="$(cs3114_required_pit_mutators)"
+  if [ "$PROFILE_PIT_MUTATORS" != "$required_mutators" ]; then
+    json_error "mutate" "mutator_drift" "CS3114 PIT mutators must be exactly $required_mutators; got ${PROFILE_PIT_MUTATORS:-<empty>}" "Restore profiles/cs3114/profile.conf before trusting local mutation output."
+    return 1
+  fi
 
   for jar_name in pitest-command-line.jar pitest.jar pitest-entry.jar pitest-html-report.jar; do
     if [ ! -f "$pit_dir/$jar_name" ]; then
@@ -407,7 +427,7 @@ cs3114_mutate() {
       return 1
     fi
   done
-  if [ ! -f "$junit_jar" ] || [ ! -f "$hamcrest_jar" ]; then
+  if [ -z "$junit_jar" ] || [ -z "$hamcrest_jar" ] || [ ! -f "$junit_jar" ] || [ ! -f "$hamcrest_jar" ]; then
     json_error "mutate" "missing_jar" "JUnit/Hamcrest jar missing" "Set junit_jar and hamcrest_jar in .webcat.toml."
     return 1
   fi
@@ -424,9 +444,15 @@ cs3114_mutate() {
     --outputFormats CSV,HTML \
     --mutators "$PROFILE_PIT_MUTATORS" \
     --timestampedReports=false >/tmp/webcat-pit.out 2>/tmp/webcat-pit.err
+  pit_status="$?"
 
-  if [ ! -f "$csv_file" ]; then
-    json_error "mutate" "pit_failed" "$(cat /tmp/webcat-pit.err)" "Check PIT jars, target classes, and target tests."
+  if [ "$pit_status" -ne 0 ]; then
+    json_error "mutate" "pit_failed" "$(cs3114_pit_output)" "Check PIT jars, target classes, target tests, and mutator compatibility."
+    return 1
+  fi
+
+  if [ ! -s "$csv_file" ]; then
+    json_error "mutate" "empty_mutations" "$(cs3114_pit_output)" "Check target classes/tests and PIT configuration; mutation output must contain at least one row."
     return 1
   fi
 
