@@ -91,10 +91,13 @@ public class MutationCoverageReport {
             csv.createNewFile();
             return;
         }
+        String mutatorMarker = "REMOVE_CONDITIONALS,AOD1,AOD2".equals(mutators)
+            ? "exact-mutators"
+            : "wrong-mutators";
         PrintWriter out = new PrintWriter(new FileWriter(csv));
         out.println("Alpha.java,Alpha,RemoveConditionalMutator_EQUAL_ELSE,score,7,KILLED," + targetTests);
         out.println("Alpha.java,Alpha,AOD1Mutator,score,8,SURVIVED,none");
-        out.println("Alpha.java,Alpha,AOD2Mutator,score,9,NO_COVERAGE," + mutators);
+        out.println("Alpha.java,Alpha,AOD2Mutator,score,9,NO_COVERAGE," + mutatorMarker);
         out.close();
     }
 }
@@ -286,6 +289,7 @@ contains "$out" '"pct":' || fail "cs3114 fake PIT reports mutation percentage"
 contains "$out" '"status_counts"' || fail "cs3114 fake PIT reports status counts"
 contains "$out" '"target_classes":["Alpha"]' || fail "cs3114 fake PIT reports target classes"
 contains "$out" '"target_tests":["AlphaTest"]' || fail "cs3114 fake PIT reports target tests"
+contains "$out" '"killing_test":"exact-mutators"' || fail "cs3114 fake PIT receives exact mutators"
 contains "$out" '"survivors":' || fail "cs3114 fake PIT reports survivors"
 contains "$out" '"undetected":' || fail "cs3114 fake PIT reports undetected rows"
 pass "cs3114 fake PIT mutation success"
