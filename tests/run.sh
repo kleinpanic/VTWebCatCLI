@@ -53,6 +53,126 @@ valid_json() {
   printf '%s' "$1" | python3 -m json.tool >/dev/null 2>&1 || fail "$2"
 }
 
+make_fake_pit_fixture() {
+  fixture_dir="$1"
+
+  mkdir -p "$fixture_dir/fake-pit/org/pitest/mutationtest/commandline" \
+    "$fixture_dir/pit" "$fixture_dir/fake-junit/org/junit/runner" \
+    "$fixture_dir/fake-junit/org/junit" "$fixture_dir/empty-student" \
+    "$fixture_dir/empty-hamcrest" "$fixture_dir/src"
+
+  cat > "$fixture_dir/fake-pit/org/pitest/mutationtest/commandline/MutationCoverageReport.java" <<'EOF'
+package org.pitest.mutationtest.commandline;
+
+import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.PrintWriter;
+
+public class MutationCoverageReport {
+    private static String value(String[] args, String key) {
+        for (int i = 0; i < args.length - 1; i++) {
+            if (key.equals(args[i])) {
+                return args[i + 1];
+            }
+        }
+        return "";
+    }
+
+    public static void main(String[] args) throws IOException {
+        String reportDir = value(args, "--reportDir");
+        String targetClasses = value(args, "--targetClasses");
+        String targetTests = value(args, "--targetTests");
+        String mutators = value(args, "--mutators");
+        File dir = new File(reportDir);
+        dir.mkdirs();
+        File csv = new File(dir, "mutations.csv");
+        if (targetClasses.contains("EmptyCsv")) {
+            csv.createNewFile();
+            return;
+        }
+        PrintWriter out = new PrintWriter(new FileWriter(csv));
+        out.println("Alpha.java,Alpha,RemoveConditionalMutator_EQUAL_ELSE,score,7,KILLED," + targetTests);
+        out.println("Alpha.java,Alpha,AOD1Mutator,score,8,SURVIVED,none");
+        out.println("Alpha.java,Alpha,AOD2Mutator,score,9,NO_COVERAGE," + mutators);
+        out.close();
+    }
+}
+EOF
+
+  cat > "$fixture_dir/fake-junit/org/junit/Test.java" <<'EOF'
+package org.junit;
+public @interface Test {}
+EOF
+  cat > "$fixture_dir/fake-junit/org/junit/Assert.java" <<'EOF'
+package org.junit;
+public class Assert {
+    public static void assertTrue(boolean value) {
+        if (!value) {
+            throw new AssertionError();
+        }
+    }
+}
+EOF
+  cat > "$fixture_dir/fake-junit/org/junit/runner/JUnitCore.java" <<'EOF'
+package org.junit.runner;
+public class JUnitCore {
+    public static void main(String[] args) {
+        System.out.println("OK (" + args.length + " tests)");
+    }
+}
+EOF
+  cat > "$fixture_dir/src/Alpha.java" <<'EOF'
+public class Alpha {
+    public int score(int value) {
+        return value > 0 ? value : -value;
+    }
+}
+EOF
+  cat > "$fixture_dir/src/EmptyCsv.java" <<'EOF'
+public class EmptyCsv {
+    public int score(int value) {
+        return value;
+    }
+}
+EOF
+  cat > "$fixture_dir/src/AlphaTest.java" <<'EOF'
+import org.junit.Test;
+import static org.junit.Assert.*;
+public class AlphaTest {
+    @Test
+    public void passes() {
+        assertTrue(true);
+    }
+}
+EOF
+  "$JAVAC_BIN" -d "$fixture_dir/fake-pit-classes" $(find "$fixture_dir/fake-pit" -name '*.java' -type f)
+  "$JAVAC_BIN" -d "$fixture_dir/fake-junit-classes" $(find "$fixture_dir/fake-junit" -name '*.java' -type f)
+  "$JAR_BIN" cf "$fixture_dir/pit/pitest-command-line.jar" -C "$fixture_dir/fake-pit-classes" .
+  "$JAR_BIN" cf "$fixture_dir/pit/pitest.jar" -C "$fixture_dir/empty-student" .
+  "$JAR_BIN" cf "$fixture_dir/pit/pitest-entry.jar" -C "$fixture_dir/empty-student" .
+  "$JAR_BIN" cf "$fixture_dir/pit/pitest-html-report.jar" -C "$fixture_dir/empty-student" .
+  "$JAR_BIN" cf "$fixture_dir/junit.jar" -C "$fixture_dir/fake-junit-classes" .
+  "$JAR_BIN" cf "$fixture_dir/student.jar" -C "$fixture_dir/empty-student" .
+  "$JAR_BIN" cf "$fixture_dir/hamcrest.jar" -C "$fixture_dir/empty-hamcrest" .
+}
+
+write_fake_pit_config() {
+  fixture_dir="$1"
+  target_classes="$2"
+  cat > "$fixture_dir/.webcat.toml" <<EOF
+profile = "cs3114"
+src = "src"
+student_jar = "$fixture_dir/student.jar"
+junit_jar = "$fixture_dir/junit.jar"
+hamcrest_jar = "$fixture_dir/hamcrest.jar"
+pit_dir = "$fixture_dir/pit"
+javac_bin = "$JAVAC_BIN"
+target_classes = "$target_classes"
+target_tests = "AlphaTest"
+EOF
+}
+
 out="$("$WEBCAT" doctor)"
 contains "$out" '"schema":1' || fail "doctor emits schema"
 contains "$out" '"command":"doctor"' || fail "doctor emits command"
@@ -152,6 +272,56 @@ contains "$out" '"target_classes_inferred":false' || fail "mutation parser repor
 contains "$out" '"LINES_NEEDING_BETTER_TESTING":1' || fail "mutation parser includes exact PIT status counts"
 contains "$out" '"STRANGE_STATUS":1' || fail "mutation parser includes unknown status counts"
 pass "cs3114 mutation CSV status parser"
+
+cleanup
+tmp="${TMPDIR:-/tmp}/webcat-test-$$"
+mkdir -p "$tmp"
+make_fake_pit_fixture "$tmp"
+write_fake_pit_config "$tmp" "Alpha"
+out="$(cd "$tmp" && "$WEBCAT" mutate)"
+valid_json "$out" "cs3114 fake PIT mutate emits valid JSON"
+contains "$out" '"command":"mutate"' || fail "cs3114 fake PIT emits mutate command"
+contains "$out" '"engine":"pit"' || fail "cs3114 fake PIT reports PIT engine"
+contains "$out" '"pct":' || fail "cs3114 fake PIT reports mutation percentage"
+contains "$out" '"status_counts"' || fail "cs3114 fake PIT reports status counts"
+contains "$out" '"target_classes":["Alpha"]' || fail "cs3114 fake PIT reports target classes"
+contains "$out" '"target_tests":["AlphaTest"]' || fail "cs3114 fake PIT reports target tests"
+contains "$out" '"survivors":' || fail "cs3114 fake PIT reports survivors"
+contains "$out" '"undetected":' || fail "cs3114 fake PIT reports undetected rows"
+pass "cs3114 fake PIT mutation success"
+
+cleanup
+tmp="${TMPDIR:-/tmp}/webcat-test-$$"
+mkdir -p "$tmp"
+make_fake_pit_fixture "$tmp"
+write_fake_pit_config "$tmp" "Alpha"
+bad_root="$tmp/bad-root"
+mkdir -p "$bad_root"
+cp -R "$ROOT/bin" "$ROOT/lib" "$ROOT/profiles" "$bad_root/"
+awk '
+  /^pit_mutators=/ { print "pit_mutators=DEFAULTS"; next }
+  { print }
+' "$ROOT/profiles/cs3114/profile.conf" > "$bad_root/profiles/cs3114/profile.conf"
+if (cd "$tmp" && "$bad_root/bin/webcat" mutate > "$tmp/mutator-drift.json" 2>/dev/null); then
+  fail "cs3114 mutator drift should exit non-zero"
+fi
+out="$(cat "$tmp/mutator-drift.json")"
+valid_json "$out" "cs3114 mutator drift emits valid JSON"
+contains "$out" '"kind":"mutator_drift"' || fail "cs3114 mutator drift is classified"
+pass "cs3114 mutator drift guard"
+
+cleanup
+tmp="${TMPDIR:-/tmp}/webcat-test-$$"
+mkdir -p "$tmp"
+make_fake_pit_fixture "$tmp"
+write_fake_pit_config "$tmp" "EmptyCsv"
+if (cd "$tmp" && "$WEBCAT" mutate > "$tmp/empty-mutations.json" 2>/dev/null); then
+  fail "cs3114 empty mutation CSV should exit non-zero"
+fi
+out="$(cat "$tmp/empty-mutations.json")"
+valid_json "$out" "cs3114 empty mutation CSV emits valid JSON"
+contains "$out" '"kind":"empty_mutations"' || fail "cs3114 empty mutation CSV is classified"
+pass "cs3114 empty mutation CSV guard"
 
 cleanup
 tmp="${TMPDIR:-/tmp}/webcat-test-$$"
