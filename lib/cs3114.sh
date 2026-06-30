@@ -96,13 +96,24 @@ cs3114_resolve_jacoco_agent_runtime() {
   return 1
 }
 
+cs3114_dependency_classpath() {
+  root="$(project_root)"
+  student_jar="$(abs_path "${WEBCAT_STUDENT_JAR:-lib/student.jar}" "$root")"
+  cp_value="$student_jar"
+  if [ -n "$WEBCAT_JUNIT_JAR" ]; then
+    cp_value="$cp_value:$(abs_path "$WEBCAT_JUNIT_JAR" "$root")"
+  fi
+  if [ -n "$WEBCAT_HAMCREST_JAR" ]; then
+    cp_value="$cp_value:$(abs_path "$WEBCAT_HAMCREST_JAR" "$root")"
+  fi
+  printf '%s\n' "$cp_value"
+}
+
 cs3114_compile() {
   root="$(project_root)"
   src_dir="$(abs_path "$WEBCAT_SRC" "$root")"
   build_dir="$root/.webcat-build/classes"
   student_jar="$(abs_path "${WEBCAT_STUDENT_JAR:-lib/student.jar}" "$root")"
-  junit_jar="$(abs_path "$WEBCAT_JUNIT_JAR" "$root")"
-  hamcrest_jar="$(abs_path "$WEBCAT_HAMCREST_JAR" "$root")"
   javac_bin="$(cs3114_javac_bin)"
 
   if [ ! -d "$src_dir" ]; then
@@ -123,9 +134,7 @@ cs3114_compile() {
   find "$src_dir" -name '*.java' -type f |
     sed 's/\\/\\\\/g; s/"/\\"/g; s/^/"/; s/$/"/' > "$root/.webcat-build/sources.txt"
 
-  cp_value="$student_jar"
-  [ -n "$junit_jar" ] && cp_value="$cp_value:$junit_jar"
-  [ -n "$hamcrest_jar" ] && cp_value="$cp_value:$hamcrest_jar"
+  cp_value="$(cs3114_dependency_classpath)"
 
   "$javac_bin" -cp "$cp_value" -d "$build_dir" --release "${PROFILE_COMPILE_RELEASE:-11}" @"$root/.webcat-build/sources.txt"
 }
@@ -138,9 +147,9 @@ cs3114_test() {
 
   root="$(project_root)"
   build_dir="$root/.webcat-build/classes"
-  student_jar="$(abs_path "${WEBCAT_STUDENT_JAR:-lib/student.jar}" "$root")"
   java_bin="$(cs3114_java_bin)"
   output_file="$root/.webcat-build/junit.out"
+  cp_value="$build_dir:$(cs3114_dependency_classpath)"
   target_tests="$WEBCAT_TARGET_TESTS"
   [ -n "$target_tests" ] || target_tests="$(cs3114_class_names "$(abs_path "$WEBCAT_SRC" "$root")" Test)"
 
@@ -154,18 +163,29 @@ cs3114_test() {
   set -- $target_tests
   IFS="$old_ifs"
 
-  "$java_bin" -Djava.security.manager=allow -cp "$build_dir:$student_jar" org.junit.runner.JUnitCore "$@" >"$output_file" 2>&1
+  "$java_bin" -Djava.security.manager=allow -cp "$cp_value" org.junit.runner.JUnitCore "$@" >"$output_file" 2>&1
   status="$?"
+  parsed=false
 
   if grep -q '^OK (' "$output_file"; then
     total="$(sed -n 's/^OK (\([0-9][0-9]*\) tests*)/\1/p; s/^OK (\([0-9][0-9]*\) test)/\1/p' "$output_file" | tail -1)"
     [ -n "$total" ] || total=0
     failed=0
+    parsed=true
   else
     total="$(sed -n 's/^Tests run: \([0-9][0-9]*\),.*$/\1/p' "$output_file" | tail -1)"
     failed="$(sed -n 's/^Tests run: [0-9][0-9]*,  Failures: \([0-9][0-9]*\),.*$/\1/p' "$output_file" | tail -1)"
-    [ -n "$total" ] || total=0
+    if [ -n "$total" ]; then
+      parsed=true
+    else
+      total=0
+    fi
     [ -n "$failed" ] || failed=1
+  fi
+
+  if [ "$status" -ne 0 ] && [ "$parsed" != "true" ]; then
+    json_error "test" "junit_failed" "$(cat "$output_file")" "Check junit_jar, hamcrest_jar, student_jar, and target_tests."
+    return 1
   fi
 
   if [ "$total" -eq 0 ]; then

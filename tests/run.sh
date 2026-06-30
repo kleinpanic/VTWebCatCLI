@@ -49,6 +49,10 @@ contains() {
   printf '%s' "$haystack" | grep -F "$needle" >/dev/null 2>&1
 }
 
+valid_json() {
+  printf '%s' "$1" | python3 -m json.tool >/dev/null 2>&1 || fail "$2"
+}
+
 out="$("$WEBCAT" doctor)"
 contains "$out" '"schema":1' || fail "doctor emits schema"
 contains "$out" '"command":"doctor"' || fail "doctor emits command"
@@ -151,7 +155,7 @@ pass "cs3114 mutation CSV status parser"
 
 cleanup
 tmp="${TMPDIR:-/tmp}/webcat-test-$$"
-mkdir -p "$tmp/fake-junit/org/junit/runner" "$tmp/fake-junit/org/junit" "$tmp/src"
+mkdir -p "$tmp/fake-junit/org/junit/runner" "$tmp/fake-junit/org/junit" "$tmp/empty-student" "$tmp/empty-hamcrest" "$tmp/src"
 cat > "$tmp/fake-junit/org/junit/Test.java" <<'EOF'
 package org.junit;
 public @interface Test {}
@@ -175,7 +179,9 @@ public class JUnitCore {
 }
 EOF
 "$JAVAC_BIN" -d "$tmp/fake-junit-classes" $(find "$tmp/fake-junit" -name '*.java' -type f)
-"$JAR_BIN" cf "$tmp/student.jar" -C "$tmp/fake-junit-classes" .
+"$JAR_BIN" cf "$tmp/junit.jar" -C "$tmp/fake-junit-classes" .
+"$JAR_BIN" cf "$tmp/student.jar" -C "$tmp/empty-student" .
+"$JAR_BIN" cf "$tmp/hamcrest.jar" -C "$tmp/empty-hamcrest" .
 cat > "$tmp/src/AlphaTest.java" <<'EOF'
 import org.junit.Test;
 import static org.junit.Assert.*;
@@ -198,20 +204,136 @@ cat > "$tmp/.webcat.toml" <<EOF
 profile = "cs3114"
 src = "src"
 student_jar = "$tmp/student.jar"
+junit_jar = "$tmp/junit.jar"
+hamcrest_jar = "$tmp/hamcrest.jar"
 javac_bin = "$JAVAC_BIN"
 target_tests = "AlphaTest,BetaTest"
 EOF
 out="$(cd "$tmp" && "$WEBCAT" test)"
+valid_json "$out" "cs3114 fixture emits valid JSON"
 contains "$out" '"command":"test"' || fail "cs3114 fixture emits test command"
+contains "$out" '"schema":1' || fail "cs3114 fixture emits schema"
+contains "$out" '"profile":"cs3114"' || fail "cs3114 fixture emits profile"
 contains "$out" '"ok":true' || fail "cs3114 fixture passes"
 contains "$out" '"total":2' || fail "cs3114 fixture runs comma-separated test classes"
 contains "$out" '"failed":0' || fail "cs3114 fixture has no failures"
 pass "cs3114 direct junit fixture"
 
-cat >> "$tmp/.webcat.toml" <<EOF
+cleanup
+tmp="${TMPDIR:-/tmp}/webcat-test-$$"
+mkdir -p "$tmp/empty-student" "$tmp/src"
+"$JAR_BIN" cf "$tmp/student.jar" -C "$tmp/empty-student" .
+cat > "$tmp/src/GammaTest.java" <<'EOF'
+public class GammaTest {
+    public void passes() {
+    }
+}
+EOF
+cat > "$tmp/.webcat.toml" <<EOF
+profile = "cs3114"
+src = "src"
+student_jar = "$tmp/student.jar"
+javac_bin = "$JAVAC_BIN"
+target_tests = "GammaTest"
+EOF
+if (cd "$tmp" && "$WEBCAT" test > "$tmp/junit-failed.json" 2>/dev/null); then
+  fail "cs3114 launcher failure should exit non-zero"
+fi
+out="$(cat "$tmp/junit-failed.json")"
+valid_json "$out" "cs3114 launcher failure emits valid JSON"
+contains "$out" '"kind":"junit_failed"' || fail "cs3114 launcher failure is classified as junit_failed"
+if contains "$out" '"kind":"zero_tests"'; then
+  fail "cs3114 launcher failure must not be zero_tests"
+fi
+pass "cs3114 launcher failure classification"
+
+cleanup
+tmp="${TMPDIR:-/tmp}/webcat-test-$$"
+mkdir -p "$tmp/fake-junit/org/junit/runner" "$tmp/empty-student" "$tmp/empty-hamcrest" "$tmp/src"
+cat > "$tmp/fake-junit/org/junit/runner/JUnitCore.java" <<'EOF'
+package org.junit.runner;
+public class JUnitCore {
+    public static void main(String[] args) {
+        System.out.println("OK (0 tests)");
+    }
+}
+EOF
+"$JAVAC_BIN" -d "$tmp/fake-junit-classes" $(find "$tmp/fake-junit" -name '*.java' -type f)
+"$JAR_BIN" cf "$tmp/junit.jar" -C "$tmp/fake-junit-classes" .
+"$JAR_BIN" cf "$tmp/student.jar" -C "$tmp/empty-student" .
+"$JAR_BIN" cf "$tmp/hamcrest.jar" -C "$tmp/empty-hamcrest" .
+cat > "$tmp/src/NoTests.java" <<'EOF'
+public class NoTests {
+}
+EOF
+cat > "$tmp/.webcat.toml" <<EOF
+profile = "cs3114"
+src = "src"
+student_jar = "$tmp/student.jar"
+junit_jar = "$tmp/junit.jar"
+hamcrest_jar = "$tmp/hamcrest.jar"
+javac_bin = "$JAVAC_BIN"
+target_tests = "NoTests"
+EOF
+if (cd "$tmp" && "$WEBCAT" test > "$tmp/zero-tests.json" 2>/dev/null); then
+  fail "cs3114 zero tests should exit non-zero"
+fi
+out="$(cat "$tmp/zero-tests.json")"
+valid_json "$out" "cs3114 zero-test failure emits valid JSON"
+contains "$out" '"kind":"zero_tests"' || fail "cs3114 zero-test failure is classified as zero_tests"
+pass "cs3114 zero-test guard"
+
+cleanup
+tmp="${TMPDIR:-/tmp}/webcat-test-$$"
+mkdir -p "$tmp/fake-junit/org/junit/runner" "$tmp/fake-junit/org/junit" "$tmp/empty-student" "$tmp/empty-hamcrest" "$tmp/src"
+cat > "$tmp/fake-junit/org/junit/Test.java" <<'EOF'
+package org.junit;
+public @interface Test {}
+EOF
+cat > "$tmp/fake-junit/org/junit/Assert.java" <<'EOF'
+package org.junit;
+public class Assert {
+    public static void assertTrue(boolean value) {
+        if (!value) {
+            throw new AssertionError();
+        }
+    }
+}
+EOF
+cat > "$tmp/fake-junit/org/junit/runner/JUnitCore.java" <<'EOF'
+package org.junit.runner;
+public class JUnitCore {
+    public static void main(String[] args) {
+        System.out.println("OK (" + args.length + " tests)");
+    }
+}
+EOF
+"$JAVAC_BIN" -d "$tmp/fake-junit-classes" $(find "$tmp/fake-junit" -name '*.java' -type f)
+"$JAR_BIN" cf "$tmp/junit.jar" -C "$tmp/fake-junit-classes" .
+"$JAR_BIN" cf "$tmp/student.jar" -C "$tmp/empty-student" .
+"$JAR_BIN" cf "$tmp/hamcrest.jar" -C "$tmp/empty-hamcrest" .
+cat > "$tmp/src/AlphaTest.java" <<'EOF'
+import org.junit.Test;
+import static org.junit.Assert.*;
+public class AlphaTest {
+    @Test
+    public void passes() {
+        assertTrue(true);
+    }
+}
+EOF
+cat > "$tmp/.webcat.toml" <<EOF
+profile = "cs3114"
+src = "src"
+student_jar = "$tmp/student.jar"
+junit_jar = "$tmp/junit.jar"
+hamcrest_jar = "$tmp/hamcrest.jar"
+javac_bin = "$JAVAC_BIN"
+target_tests = "AlphaTest"
 pit_dir = "$tmp/missing-pit"
 EOF
 out="$(cd "$tmp" && "$WEBCAT" report)"
+valid_json "$out" "cs3114 report emits valid JSON"
 contains "$out" '"command":"report"' || fail "cs3114 report emits report command"
 contains "$out" '"local":{"test":' || fail "cs3114 report embeds local test result"
 contains "$out" '"coverage":{"schema":1,"command":"coverage","ok":false' || fail "cs3114 report embeds coverage result"

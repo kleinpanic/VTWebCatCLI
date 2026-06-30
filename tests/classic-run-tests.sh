@@ -56,4 +56,8 @@ grep -F 'testAdd' "$tmp/classic-run-tests.out" >/dev/null
 grep -F 'Method coverage: 100.0%' "$tmp/classic-run-tests.out" >/dev/null
 grep -F 'Branch coverage: 100.0%' "$tmp/classic-run-tests.out" >/dev/null
 
+python3 "$ROOT/WebcatCLI.py" --external-jar "$ROOT/templates/student.jar" --run-tests "$tmp" > "$tmp/classic-external-jar.out" 2>&1
+! grep -F 'UnboundLocalError' "$tmp/classic-external-jar.out" >/dev/null
+grep -F 'testAdd' "$tmp/classic-external-jar.out" >/dev/null
+
 printf 'PASS classic run-tests Maven/JUnit/JaCoCo\n'

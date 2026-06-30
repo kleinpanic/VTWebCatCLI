@@ -752,11 +752,6 @@ def main():
 
     if args.path:
         args.path = normalize_path(args.path)
-    # allow user to override (or add to) the JSON list via CLI
-    if getattr(args, 'external_jars', None):
-        # normalize and replace the JSON list
-        rules['external-jars'] = args.external_jars
-
 
     global DEBUG, SKIP_CLEANUP
     DEBUG = args.debug
