@@ -7,6 +7,17 @@ json_escape() {
     ARGV[1] = ""
     gsub(/\\/, "\\\\", s)
     gsub(/"/, "\\\"", s)
+    # C0 controls must be \uXXXX-escaped or the emitted JSON is invalid. This runs
+    # after the backslash gsub so the backslashes it introduces are not doubled, and
+    # before the tab/CR/LF gsubs so 9, 10 and 13 keep their short escapes.
+    # Start at 1, never 0: sprintf("%c", 0) yields a NUL, which as a gsub pattern
+    # matches the empty string at every position and interleaves the replacement
+    # through the whole string. Nothing is lost — bash truncates at the first NUL,
+    # so no captured value can carry one this far.
+    for (i = 1; i <= 31; i++) {
+      if (i == 9 || i == 10 || i == 13) continue
+      gsub(sprintf("%c", i), sprintf("\\u%04x", i), s)
+    }
     gsub(/\t/, "\\t", s)
     gsub(/\r/, "\\r", s)
     gsub(/\n/, "\\n", s)
