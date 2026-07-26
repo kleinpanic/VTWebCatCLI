@@ -263,6 +263,7 @@ json_doctor() {
   mutation_jars="${18}"
   missing_jars="${19}"
   threshold_default="${20}"
+  line_length="${21}"
 
   printf '{"schema":1,"command":"doctor","ok":true,"profile":'
   json_string "$profile"
@@ -304,5 +305,7 @@ json_doctor() {
   json_csv_array "$missing_jars"
   printf ',"threshold_default":'
   json_string "$threshold_default"
+  printf ',"line_length":'
+  json_null_or_string "$line_length"
   printf '}}\n'
 }
