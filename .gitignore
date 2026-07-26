@@ -5,7 +5,14 @@
 .webcat.secrets
 .planning/
 *.class
+
+# Build output only. Vendored dependencies are deliberately committed so the tool
+# is self-contained (PROJECT.md) — see the negations below and PROVENANCE.md, which
+# records source + version + SHA-256 + license for every jar in the tree.
 *.jar
+!jar/*.jar
+!templates/*.jar
+
 __pycache__/
 *.py[cod]
 build/
@@ -18,3 +25,6 @@ coverage/
 *.zip
 *.tar.gz
 .DS_Store
+
+# Personal Web-CAT submission reports — graded work, never publish
+.webcat-reports/
