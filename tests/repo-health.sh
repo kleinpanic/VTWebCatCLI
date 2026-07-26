@@ -41,8 +41,10 @@ if [ -n "$private_hits" ]; then
   fail "private config, reports, credentials, or local submission artifacts must not be tracked"
 fi
 
+# .planning/ is deliberately absent from this block: unlike the duplicate trees
+# below, it is expected to exist in a working checkout and only has to stay
+# untracked. The tracked-file scan above (private_patterns) already enforces that.
 [ ! -e legacy/VTWebCatCLI ] || fail "legacy/VTWebCatCLI should not exist"
-[ ! -e .planning ] || fail ".planning must stay off public main"
 [ ! -e doc ] || fail "use docs/, not duplicate top-level doc/"
 [ ! -e test ] || fail "use tests/, not duplicate top-level test/"
 [ ! -e lua ] || fail "Neovim integration belongs under plugin/, not duplicate top-level lua/"
