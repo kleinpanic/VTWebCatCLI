@@ -290,6 +290,66 @@ pass "cs3114 mutation CSV status parser"
 cleanup
 tmp="${TMPDIR:-/tmp}/webcat-test-$$"
 mkdir -p "$tmp"
+cat > "$tmp/style-rows.tsv" <<'EOF'
+/abs/src/Alpha.java	41	length	(81): // a trailing comment that runs one past the limit
+/abs/src/Alpha.java	42	length	(84): // another dense trailing comment
+/abs/src/Alpha.java	43	length	(92): // yet another dense trailing comment
+/abs/src/Alpha.java	44	length	(81): // fourth over-length source text
+/abs/src/Alpha.java	45	length	(82): // fifth over-length source text
+/abs/src/Alpha.java	46	length	(83): // sixth over-length source text
+/abs/src/Alpha.java	47	length	(85): // seventh over-length source text
+/abs/src/sub/BetaTest.java	8	length	(88): // nested test source is scanned too
+/abs/src/Alpha.java	48	length	(95): // says "quoted" and has a back\slash
+/abs/src/Alpha.java	49	tab	tab character in leading indentation
+/abs/src/Alpha.java	50	trailing_whitespace	trailing whitespace
+EOF
+# The heredoc cannot carry a raw BEL, so the control-character row is appended
+# separately. This row is the D-05 regression guard: before json_escape handled the
+# C0 range, it made the envelope unparseable.
+printf '/abs/src/Alpha.java\t51\tlength\t(81): // bel\007byte in the source text\n' >> "$tmp/style-rows.tsv"
+: > "$tmp/style-empty.tsv"
+
+out="$(ROOT_DIR="$ROOT" ROW_FILE="$tmp/style-rows.tsv" sh -c '. "$ROOT_DIR/lib/json.sh"; json_style_result cs3114 80 "$ROW_FILE" 2')"
+valid_json "$out" "cs3114 style envelope stays valid JSON with a control character in the text"
+contains "$out" '"schema":1' || fail "cs3114 style emits a schema:1 envelope"
+contains "$out" '"command":"style"' || fail "cs3114 style emits the style command"
+contains "$out" '"limit":80' || fail "cs3114 style reports the configured limit"
+contains "$out" '"style":[' || fail "cs3114 style findings live on their own top-level array"
+bel_escape="$(printf '\\u0007')"
+contains "$out" "$bel_escape" || fail "cs3114 style escapes control characters as \\uXXXX"
+printf '%s' "$out" | python3 -c '
+import json, sys
+doc = json.load(sys.stdin)
+rows = doc["style"]
+assert any("\x07" in r["message"] for r in rows), "no row decoded back to a raw BEL byte"
+' >/dev/null || fail "cs3114 style control-character escape round-trips to the original byte"
+printf '%s' "$out" | python3 -c '
+import json, sys
+rows = json.load(sys.stdin)["style"]
+for r in rows:
+    assert set(r) == {"file", "line", "message"}, "unexpected row keys: %r" % sorted(r)
+    assert isinstance(r["line"], int) and not isinstance(r["line"], bool), "line is not a JSON number: %r" % (r["line"],)
+assert any(r["file"].startswith("/") for r in rows), "no absolute path in the file field"
+' >/dev/null || fail "cs3114 style rows are exactly {file, line, message} with an integer line"
+row_count="$(printf '%s' "$out" | grep -o '"line":' | wc -l | tr -d ' ')"
+[ "$row_count" = "12" ] || fail "cs3114 style emits every finding uncapped (got $row_count of 12)"
+contains "$out" '"total":12' || fail "cs3114 style counts every finding"
+contains "$out" '"over_limit":10' || fail "cs3114 style counts length findings"
+contains "$out" '"tabs":1' || fail "cs3114 style counts tab findings"
+contains "$out" '"trailing_whitespace":1' || fail "cs3114 style counts trailing-whitespace findings"
+contains "$out" '"capped_deduction":10' || fail "cs3114 style caps the deduction at the 10-point budget"
+contains "$out" '"ok":false' || fail "cs3114 style reports not-ok when findings exist"
+
+out="$(ROOT_DIR="$ROOT" ROW_FILE="$tmp/style-empty.tsv" sh -c '. "$ROOT_DIR/lib/json.sh"; json_style_result cs3114 80 "$ROW_FILE" 2')"
+valid_json "$out" "cs3114 clean style envelope is valid JSON"
+contains "$out" '"ok":true' || fail "cs3114 style reports ok when there are no findings"
+contains "$out" '"total":0' || fail "cs3114 style reports a zero total when there are no findings"
+contains "$out" '"style":[]' || fail "cs3114 style emits an empty array when there are no findings"
+pass "cs3114 style row contract"
+
+cleanup
+tmp="${TMPDIR:-/tmp}/webcat-test-$$"
+mkdir -p "$tmp"
 make_fake_pit_fixture "$tmp"
 write_fake_pit_config "$tmp" "Alpha"
 out="$(cd "$tmp" && "$WEBCAT" mutate)"
