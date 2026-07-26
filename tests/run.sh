@@ -197,6 +197,17 @@ contains "$out" '"mutation":"pit168"' || fail "cs3114 uses PIT backend"
 contains "$out" '"commands":["test","coverage","mutate","doctor","report"]' || fail "cs3114 command capabilities"
 pass "doctor cs3114 profile"
 
+grep -q '^line_length=80$' "$ROOT/profiles/cs3114/profile.conf" || fail "cs3114 profile records line_length=80 as a bare integer"
+grep -q 'PROVEN' "$ROOT/profiles/cs3114/profile.conf" || fail "cs3114 line length evidence grades 81-is-flagged PROVEN"
+grep -q 'INFERRED' "$ROOT/profiles/cs3114/profile.conf" || fail "cs3114 line length evidence grades 80-passes INFERRED"
+grep -q 'NO EVIDENCE' "$ROOT/profiles/cs3114/profile.conf" || fail "cs3114 line length evidence grades tab handling NO EVIDENCE"
+out="$("$WEBCAT" --profile cs3114 doctor)"
+valid_json "$out" "cs3114 doctor emits valid JSON with line_length"
+contains "$out" '"line_length":"80"' || fail "cs3114 doctor surfaces the configured line length"
+out="$("$WEBCAT" --profile cs2505 doctor)"
+contains "$out" '"line_length":null' || fail "cs2505 doctor reports null line length instead of a hardcoded shell default"
+pass "cs3114 line length limit is configured and inspectable"
+
 tmp="${TMPDIR:-/tmp}/webcat-test-$$"
 cleanup
 tmp="${TMPDIR:-/tmp}/webcat-test-$$"
