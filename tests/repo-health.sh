@@ -34,7 +34,7 @@ case_conflicts="$(printf '%s\n' "$tracked" | awk '
 printf '%s\n' "$tracked" | grep -E '^legacy/VTWebCatCLI/' >/dev/null &&
   fail "duplicate classic implementation tree is not allowed"
 
-private_patterns='(^|/)(\.env|\.webcat\.toml|\.webcat\.local\.toml|\.webcat\.secrets|\.planning)(/|$)|(^|/)(Web-CAT\.pdf|student-submission\.jar)$|(^|/)(id_rsa|id_ed25519)(\.pub)?$|(\.pem|\.p12|\.jks|\.key)$|(^|/)(cookies?|sessions?|secrets?|tokens?)(/|$)'
+private_patterns='(^|/)(\.env|\.webcat\.toml|\.webcat\.local\.toml|\.webcat\.secrets|\.planning|\.webcat-reports)(/|$)|(^|/)(Web-CAT\.pdf|student-submission\.jar)$|(^|/)(id_rsa|id_ed25519)(\.pub)?$|(\.pem|\.p12|\.jks|\.key)$|(^|/)(cookies?|sessions?|secrets?|tokens?)(/|$)'
 private_hits="$(printf '%s\n' "$tracked" | grep -Ei "$private_patterns" || true)"
 if [ -n "$private_hits" ]; then
   printf '%s\n' "$private_hits" >&2

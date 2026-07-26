@@ -3,7 +3,10 @@
 .webcat.toml
 .webcat.local.toml
 .webcat.secrets
-.planning/
+# No trailing slash: these must match a symlink or plain file of the same name,
+# not just a directory. A `.webcat-reports` symlink is not hypothetical — one is
+# created when running the tool from a git worktree.
+.planning
 *.class
 
 # Build output only. Vendored dependencies are deliberately committed so the tool
@@ -27,4 +30,4 @@ coverage/
 .DS_Store
 
 # Personal Web-CAT submission reports — graded work, never publish
-.webcat-reports/
+.webcat-reports
