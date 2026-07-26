@@ -253,6 +253,83 @@ json_mutation_result() {
   json_mutation_result_from_csv "$profile" "$csv_file" "$target_classes" "$target_classes_inferred" "$target_tests" "$target_tests_inferred"
 }
 
+json_style_rows() {
+  row_file="$1"
+  first=true
+  printf '['
+  if [ -f "$row_file" ]; then
+    # Row fields, tab-delimited: file, line, rule, message. `message` is read last
+    # so tabs embedded in an over-length source line stay verbatim instead of
+    # shifting fields. A message ending in a tab loses that final byte, because tab
+    # is IFS whitespace and `read` strips it; that is accepted, since such a line is
+    # independently reported by the trailing-whitespace rule, so only the echoed
+    # text loses a byte, never the finding. `rule` is internal bookkeeping for the
+    # counters in json_style_result and is deliberately not emitted: the row is
+    # exactly {file, line, message}.
+    while IFS='	' read -r file line rule message; do
+      if [ -n "$file" ]; then
+        if [ "$first" = "true" ]; then
+          first=false
+        else
+          printf ','
+        fi
+        printf '{"file":'
+        json_string "$file"
+        printf ',"line":%s,"message":' "$line"
+        json_string "$message"
+        printf '}'
+      fi
+    done < "$row_file"
+  fi
+  printf ']'
+}
+
+json_style_result() {
+  profile="$1"
+  limit="$2"
+  row_file="$3"
+  files_scanned="$4"
+  total=0
+  over_limit=0
+  tabs=0
+  trailing_whitespace=0
+  if [ -f "$row_file" ]; then
+    # Selecting on field 3 is safe even when a message contains tabs, because the
+    # rule field precedes the message.
+    total="$(awk -F'	' 'END { print NR + 0 }' "$row_file")"
+    over_limit="$(awk -F'	' '$3 == "length" { n++ } END { print n + 0 }' "$row_file")"
+    tabs="$(awk -F'	' '$3 == "tab" { n++ } END { print n + 0 }' "$row_file")"
+    trailing_whitespace="$(awk -F'	' '$3 == "trailing_whitespace" { n++ } END { print n + 0 }' "$row_file")"
+  fi
+
+  # Style violations are data, not errors (D-22): ok is false when findings exist,
+  # but the caller still exits 0 and no error envelope is ever emitted here.
+  ok=true
+  if [ "$total" -gt 0 ]; then
+    ok=false
+  fi
+
+  # Web-CAT deducts a flat point per remark and stops at the 10-point budget, but
+  # keeps logging remarks past it. Reporting the uncapped total alongside the capped
+  # cost is the point: P3 logged 51 remarks for the same 10-point cap, so fixing only
+  # the ten scoring remarks resubmits straight into the next ten.
+  capped_deduction="$total"
+  if [ "$capped_deduction" -gt 10 ]; then
+    capped_deduction=10
+  fi
+
+  printf '{"schema":1,"command":"style","ok":'
+  json_bool "$ok"
+  printf ',"profile":'
+  json_string "$profile"
+  printf ',"limit":%s,"summary":{"files_scanned":%s,"total":%s,"over_limit":%s,"tabs":%s,"trailing_whitespace":%s,"capped_deduction":%s,"deduction_model":' \
+    "$limit" "$files_scanned" "$total" "$over_limit" "$tabs" "$trailing_whitespace" "$capped_deduction"
+  json_string "Web-CAT deducts 1 point per remark and caps the deduction at 10 points, but keeps logging remarks past the cap."
+  printf '},"style":'
+  json_style_rows "$row_file"
+  printf '}\n'
+}
+
 json_doctor() {
   profile="$1"
   config_path="$2"
