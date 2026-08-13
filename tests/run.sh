@@ -387,7 +387,10 @@ pass "cs3114 style producer boundary"
 # Enabling the unevidenced rules is opt-in, and turning them on must actually
 # surface them -- otherwise style_rules would be a silent no-op.
 sed -i.bak 's/^style_rules=length$/style_rules=length,tab,trailing_whitespace/' "$ROOT/profiles/cs3114/profile.conf"
-out="$(cd "$styledir" && "$ROOT/bin/webcat" style 2>&1)"
+# `|| true` is load-bearing: the script runs under `set -e`, so without it a
+# nonzero exit here would abort before the restore below and leave a TRACKED
+# profile.conf permanently modified in the working tree.
+out="$(cd "$styledir" && "$ROOT/bin/webcat" style 2>&1)" || true
 mv "$ROOT/profiles/cs3114/profile.conf.bak" "$ROOT/profiles/cs3114/profile.conf"
 contains "$out" '"tabs":1' || fail "style_rules can enable the tab rule"
 contains "$out" '"trailing_whitespace":1' || fail "style_rules can enable the trailing-whitespace rule"
