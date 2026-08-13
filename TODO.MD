@@ -1,5 +1,37 @@
 # TODO
 
+## DONE 2026-08-13: local 80-char line-length checkstyle check (cs3114)
+
+Shipped as `webcat style`. `profiles/cs3114/profile.conf` moved from
+`style_backend=none` to `style_backend=linelength`; the scan lives in
+`lib/style.sh` and emits the row contract `json_style_result` already defined.
+
+Validated line-for-line against the Project 3 report that scored Style 0/10:
+**22 of 22 remarks matched on the same line numbers across the five files whose
+listings could be reconstructed from the PDF.** See `docs/style-check-validation.md`
+for the method, and for what is explicitly NOT validated.
+
+Settled along the way:
+
+- The limit is strictly `> 80`; exactly 80 passes. This was recorded as
+  INFERRED in `profile.conf`; it is now consistent with 22 observed remarks,
+  though still not proven by an exactly-80 line in the graded corpus.
+- The rule applies to comment and Javadoc lines too. `classic.py` skips lines
+  starting with `*` or `//` for its own rules; line length must not.
+- Test files are scanned like any other source (`RadixTest.java` drew 29 of
+  the 51 remarks).
+- `tab` and `trailing_whitespace` are implemented but OFF for cs3114, because
+  `json_style_result` folds every row into `capped_deduction` and neither rule
+  has been observed firing. Enabling them would overstate the predicted loss.
+  Toggle via the new `style_rules` profile key.
+
+Still open from the original item:
+
+- `--fix` to reflow an over-length trailing `// comment` onto its own line.
+- Confirm the limit against the live checkstyle config, which is server-side at
+  VT and still unreachable locally. The exactly-80/exactly-81 probe pair
+  described in `profile.conf` remains the cheapest way to settle it.
+
 ## CS3114 Web-CAT Parity
 
 Goal: make `bin/webcat --profile cs3114` a serious replacement path for the

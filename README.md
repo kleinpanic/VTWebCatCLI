@@ -38,10 +38,14 @@ The profile-aware runner is:
 ```sh
 bin/webcat doctor
 bin/webcat test
+bin/webcat style
 bin/webcat coverage
 bin/webcat mutate
 bin/webcat report
 ```
+
+`bin/webcat --profile <course> <command>` selects a course explicitly; without
+it the profile comes from `.webcat.toml`.
 
 Both command surfaces live in the same repository, but source has one
 canonical home: `vtwebcatcli/classic.py` for the original Python checker and
@@ -53,14 +57,48 @@ canonical home: `vtwebcatcli/classic.py` for the original Python checker and
 - `cs2505`: VTWebCatCLI classic checks: style, Javadoc, test conventions,
   Maven/JUnit execution, and JaCoCo coverage parsing.
 - `cs3114`: direct Java compile, `student.jar` JUnit tests, JaCoCo coverage,
-  and PIT mutation testing with the course-specific mutator set. Mutation JSON
-  includes exact PIT status buckets, target-class/test metadata, and the
-  `killed / total` formula. This is a local preflight, not a complete
-  replacement for the official Web-CAT report yet.
+  PIT mutation testing with the course-specific mutator set, and the
+  line-length style check. Mutation JSON includes exact PIT status buckets,
+  target-class/test metadata, and the `killed / total` formula. This is a local
+  preflight, not a complete replacement for the official Web-CAT report yet.
+- `cs5040`: the graduate section co-listed with CS3114. Same projects, same
+  Web-CAT assignment, so it inherits CS3114's rules.
+- `cs1114`, `cs2114`: **scaffolding only.** `style` and `doctor` are enabled;
+  test, coverage and mutation are deliberately not, because emitting numbers
+  for rules nobody has checked would read as authoritative when it is not.
+
+Every profile declares an `evidence` level, which `webcat doctor` reports:
+
+| Value | Meaning |
+|---|---|
+| `graded-reports` | Rules reconstructed from real Web-CAT output for this course. |
+| `shared-assignment` | Inherited from a co-listed course that has graded reports. |
+| `none` | Plausible defaults, never checked against a report. `doctor` emits an `evidence_warning`. |
 
 Additional classes should be added as new profile directories under
 `profiles/<course>/`, with course-specific logic isolated behind a backend
 rather than blended into another course's assumptions.
+
+## Style Checking
+
+`webcat style` reproduces the one Web-CAT checkstyle rule that carries every
+style deduction observed across nine graded CS3114 reports: the 80-character
+line limit. It is a textual scan and never compiles, so it still answers when
+the build is broken.
+
+It was validated line-for-line against a submission that scored Style 0/10 —
+**22 of 22 remarks matched on the same line numbers**. See
+`docs/style-check-validation.md` for the method and the explicit limits, and
+`docs/webcat-grading-model.md` for how the rest of the Web-CAT score is
+composed.
+
+Output reports the uncapped remark count alongside the capped 10-point
+deduction, because Web-CAT keeps logging remarks past the cap at `0.0` — a
+student who fixes only the ten that scored will resubmit into the next ten.
+
+The `tab` and `trailing_whitespace` rules exist but ship disabled for cs3114,
+since neither has been observed firing and every emitted row counts toward the
+predicted deduction. Enable them per profile with `style_rules`.
 
 ## Status
 
@@ -71,6 +109,8 @@ Implemented now:
 - classic checker relocated to `vtwebcatcli/classic.py` as first-class code;
 - `webcat doctor`;
 - `webcat test` for `cs3114`;
+- `webcat style` for any profile with `style_backend=linelength`, validated
+  against graded Web-CAT output;
 - `webcat coverage` for `cs3114`;
 - `webcat mutate` for `cs3114`;
 - `webcat report` for `cs3114`, with local checks plus explicit unsupported
