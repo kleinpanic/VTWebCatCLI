@@ -27,6 +27,25 @@ cs3114_java_bin() {
   fi
 }
 
+# student.jar installs a SecurityManager. Java 18+ refuses that unless
+# -Djava.security.manager=allow is set, but the "allow" value only exists from
+# Java 17 -- older JVMs try to load a class literally named "allow" and die with
+# "Could not create SecurityManager" before main() runs. CS3114 pins Java 11, so
+# the flag has to be omitted there. Probe the JVM rather than parsing a version
+# string: the question is only ever "does this java accept the flag".
+CS3114_SECMGR_FLAG=
+CS3114_SECMGR_PROBED=
+
+cs3114_secmgr_flag() {
+  if [ -z "$CS3114_SECMGR_PROBED" ]; then
+    if "$1" -Djava.security.manager=allow -version >/dev/null 2>&1; then
+      CS3114_SECMGR_FLAG=-Djava.security.manager=allow
+    fi
+    CS3114_SECMGR_PROBED=yes
+  fi
+  printf '%s\n' "$CS3114_SECMGR_FLAG"
+}
+
 cs3114_javac_bin() {
   if [ -n "$WEBCAT_JAVAC_BIN" ]; then
     printf '%s\n' "$WEBCAT_JAVAC_BIN"
@@ -176,7 +195,8 @@ cs3114_test() {
   set -- $target_tests
   IFS="$old_ifs"
 
-  "$java_bin" -Djava.security.manager=allow -cp "$cp_value" org.junit.runner.JUnitCore "$@" >"$output_file" 2>&1
+  secmgr_flag="$(cs3114_secmgr_flag "$java_bin")"
+  "$java_bin" $secmgr_flag -cp "$cp_value" org.junit.runner.JUnitCore "$@" >"$output_file" 2>&1
   status="$?"
   parsed=false
 
@@ -353,8 +373,9 @@ cs3114_coverage() {
   [ -n "$junit_jar" ] && cp_value="$cp_value:$junit_jar"
   [ -n "$hamcrest_jar" ] && cp_value="$cp_value:$hamcrest_jar"
 
+  secmgr_flag="$(cs3114_secmgr_flag "$java_bin")"
   "$java_bin" -javaagent:"$runtime_agent_jar=destfile=$exec_file,append=false" \
-    -Djava.security.manager=allow -cp "$cp_value" org.junit.runner.JUnitCore "$@" >"$output_file" 2>&1
+    $secmgr_flag -cp "$cp_value" org.junit.runner.JUnitCore "$@" >"$output_file" 2>&1
   status="$?"
   if [ "$status" -ne 0 ]; then
     json_error "coverage" "junit_failed" "$(cat "$output_file")" "Fix failing tests before trusting coverage."
@@ -433,7 +454,8 @@ cs3114_mutate() {
   fi
 
   rm -rf "$report_dir"
-  "$java_bin" -Djava.security.manager=allow \
+  secmgr_flag="$(cs3114_secmgr_flag "$java_bin")"
+  "$java_bin" $secmgr_flag \
     -cp "$pit_dir/pitest-command-line.jar:$pit_dir/pitest.jar:$pit_dir/pitest-entry.jar:$pit_dir/pitest-html-report.jar:$junit_jar:$hamcrest_jar:$student_jar:$build_dir" \
     org.pitest.mutationtest.commandline.MutationCoverageReport \
     --reportDir "$report_dir" \
