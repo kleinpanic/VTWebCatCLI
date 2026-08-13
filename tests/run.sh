@@ -194,7 +194,7 @@ out="$("$WEBCAT" --profile cs3114 doctor)"
 contains "$out" '"profile":"cs3114"' || fail "doctor honors cs3114 override"
 contains "$out" '"test":"direct_junit"' || fail "cs3114 uses direct JUnit backend"
 contains "$out" '"mutation":"pit168"' || fail "cs3114 uses PIT backend"
-contains "$out" '"commands":["test","coverage","mutate","doctor","report"]' || fail "cs3114 command capabilities"
+contains "$out" '"commands":["test","style","coverage","mutate","doctor","report"]' || fail "cs3114 command capabilities"
 pass "doctor cs3114 profile"
 
 grep -q '^line_length=80$' "$ROOT/profiles/cs3114/profile.conf" || fail "cs3114 profile records line_length=80 as a bare integer"
@@ -346,6 +346,62 @@ contains "$out" '"ok":true' || fail "cs3114 style reports ok when there are no f
 contains "$out" '"total":0' || fail "cs3114 style reports a zero total when there are no findings"
 contains "$out" '"style":[]' || fail "cs3114 style emits an empty array when there are no findings"
 pass "cs3114 style row contract"
+
+# --- style producer: the scan itself, not just the JSON envelope -------------
+# Boundary cases are the point. The rule is strictly length > limit, so an
+# exactly-80 line must pass and an exactly-81 line must fail; docs/style-check-
+# validation.md pins that boundary to 22 real Web-CAT remarks.
+styledir="$tmp/styleproj"
+mkdir -p "$styledir/src"
+{
+  printf '%s\n' "$(printf 'a%.0s' $(seq 1 80))"
+  printf '%s\n' "$(printf 'b%.0s' $(seq 1 81))"
+  printf '%s\n' "$(printf 'c%.0s' $(seq 1 79))"
+  printf '\tint x = 1;\n'
+  printf 'int y = 2;   \n'
+} > "$styledir/src/Sample.java"
+cat > "$styledir/.webcat.toml" <<'TOML'
+profile = "cs3114"
+src = "src"
+TOML
+
+out="$(cd "$styledir" && "$ROOT/bin/webcat" style 2>&1)"
+valid_json "$out" "style producer emits valid JSON"
+contains "$out" '"command":"style"' || fail "style producer emits the style command"
+contains "$out" '"files_scanned":1' || fail "style producer scans the source tree"
+# Only the 81-char line: 80 passes, 79 passes, and cs3114 ships style_rules=length
+# so the tab and trailing-whitespace lines must NOT become rows.
+contains "$out" '"over_limit":1' || fail "style producer flags exactly the over-length line"
+contains "$out" '"total":1' || fail "style producer emits no rows for disabled rules"
+contains "$out" '"tabs":0' || fail "style producer leaves tab findings off for cs3114"
+contains "$out" '"trailing_whitespace":0' || fail "style producer leaves trailing-whitespace off for cs3114"
+printf '%s' "$out" | python3 -c '
+import json,sys
+rows=json.load(sys.stdin)["style"]
+assert len(rows)==1, rows
+assert rows[0]["line"]==2, rows[0]
+assert rows[0]["message"].startswith("(81): "), rows[0]
+' >/dev/null || fail "style producer reports the right line with its length"
+pass "cs3114 style producer boundary"
+
+# Enabling the unevidenced rules is opt-in, and turning them on must actually
+# surface them -- otherwise style_rules would be a silent no-op.
+sed -i.bak 's/^style_rules=length$/style_rules=length,tab,trailing_whitespace/' "$ROOT/profiles/cs3114/profile.conf"
+out="$(cd "$styledir" && "$ROOT/bin/webcat" style 2>&1)"
+mv "$ROOT/profiles/cs3114/profile.conf.bak" "$ROOT/profiles/cs3114/profile.conf"
+contains "$out" '"tabs":1' || fail "style_rules can enable the tab rule"
+contains "$out" '"trailing_whitespace":1' || fail "style_rules can enable the trailing-whitespace rule"
+pass "cs3114 style_rules toggles optional rules"
+
+# A scaffold profile must say so in doctor, or its output reads as authoritative.
+out="$(cd "$styledir" && "$ROOT/bin/webcat" --profile cs1114 doctor 2>&1)"
+valid_json "$out" "cs1114 doctor emits valid JSON"
+contains "$out" '"evidence":"none"' || fail "cs1114 is marked as unverified scaffolding"
+contains "$out" 'have NOT been verified' || fail "cs1114 doctor warns that its rules are unverified"
+out="$(cd "$styledir" && "$ROOT/bin/webcat" doctor 2>&1)"
+contains "$out" '"evidence":"graded-reports"' || fail "cs3114 is marked as evidence-backed"
+contains "$out" '"evidence_warning":null' || fail "an evidenced profile carries no scaffold warning"
+pass "profile evidence is surfaced in doctor"
 
 cleanup
 tmp="${TMPDIR:-/tmp}/webcat-test-$$"

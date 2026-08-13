@@ -352,6 +352,7 @@ json_doctor() {
   missing_jars="${19}"
   threshold_default="${20}"
   line_length="${21}"
+  evidence="${22:-}"
 
   printf '{"schema":1,"command":"doctor","ok":true,"profile":'
   json_string "$profile"
@@ -395,5 +396,17 @@ json_doctor() {
   json_string "$threshold_default"
   printf ',"line_length":'
   json_null_or_string "$line_length"
+  # evidence says how far this profile's rules were checked against real Web-CAT
+  # output. A scaffold profile emits numbers in the same shape as a verified one,
+  # so the distinction has to travel with the output rather than live only in a
+  # comment inside profile.conf.
+  printf ',"evidence":'
+  json_null_or_string "$evidence"
+  printf ',"evidence_warning":'
+  if [ "$evidence" = "none" ]; then
+    json_string "This profile is scaffolding: its rules have NOT been verified against a graded Web-CAT report for this course. Treat any output as advisory."
+  else
+    printf 'null'
+  fi
   printf '}}\n'
 }

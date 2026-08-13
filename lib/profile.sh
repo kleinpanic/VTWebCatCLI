@@ -16,6 +16,8 @@ PROFILE_CLASSIC_RULES=""
 PROFILE_PIT_MUTATORS=""
 PROFILE_ZERO_TEST_POLICY=""
 PROFILE_LINE_LENGTH=""
+PROFILE_STYLE_RULES=""
+PROFILE_EVIDENCE=""
 
 profile_value() {
   key="$1"
@@ -47,6 +49,8 @@ profile_load() {
   PROFILE_PIT_MUTATORS="$(profile_value pit_mutators "$profile_file")"
   PROFILE_ZERO_TEST_POLICY="$(profile_value zero_test_policy "$profile_file")"
   PROFILE_LINE_LENGTH="$(profile_value line_length "$profile_file")"
+  PROFILE_STYLE_RULES="$(profile_value style_rules "$profile_file")"
+  PROFILE_EVIDENCE="$(profile_value evidence "$profile_file")"
 
   [ -n "$PROFILE_KIND" ] || PROFILE_KIND="$profile"
   [ -n "$PROFILE_DESCRIPTION" ] || PROFILE_DESCRIPTION="$profile profile"

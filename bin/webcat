@@ -6,6 +6,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$ROOT_DIR/lib/json.sh"
 . "$ROOT_DIR/lib/config.sh"
 . "$ROOT_DIR/lib/profile.sh"
+. "$ROOT_DIR/lib/style.sh"
 . "$ROOT_DIR/lib/cs3114.sh"
 . "$ROOT_DIR/lib/cs2505.sh"
 
@@ -16,6 +17,7 @@ usage: webcat [--profile NAME] <command>
 commands:
   doctor    report local tool/config/profile readiness
   test      run profile-specific local tests
+  style     run profile-specific local style analysis
   coverage  run profile-specific local coverage analysis
   mutate    run profile-specific mutation analysis
   report    run a Web-CAT-shaped local report with explicit parity gaps
@@ -29,7 +31,7 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --profile)
       if [ "$#" -lt 2 ]; then
-        json_error "unknown" "bad_args" "--profile requires a value" "Use --profile cs2505 or --profile cs3114."
+        json_error "unknown" "bad_args" "--profile requires a value" "Use --profile with one of: cs1114, cs2114, cs2505, cs3114, cs5040."
         exit 2
       fi
       PROFILE_OVERRIDE="$2"
@@ -61,7 +63,7 @@ if ! config_load "$(pwd)" "$PROFILE_OVERRIDE"; then
 fi
 
 if ! profile_load "$WEBCAT_PROFILE"; then
-  json_error "$COMMAND" "unknown_profile" "unknown profile: $WEBCAT_PROFILE" "Use cs2505 or cs3114."
+  json_error "$COMMAND" "unknown_profile" "unknown profile: $WEBCAT_PROFILE" "Available profiles: cs1114, cs2114, cs2505, cs3114, cs5040."
   exit 2
 fi
 
@@ -134,7 +136,7 @@ case "$COMMAND" in
     done
     IFS="$old_ifs"
 
-    json_doctor "$WEBCAT_PROFILE" "$WEBCAT_CONFIG_PATH" "$java_ok" "$java_path" "$javac_ok" "$javac_path" "$PROFILE_KIND" "$PROFILE_DESCRIPTION" "$PROFILE_COMMANDS" "$PROFILE_TEST_BACKEND" "$PROFILE_STYLE_BACKEND" "$PROFILE_COVERAGE_BACKEND" "$PROFILE_MUTATION_BACKEND" "$PROFILE_COMPILE_RELEASE" "$PROFILE_REQUIRED_TOOLS" "$missing_tools" "$PROFILE_TEST_JARS" "$PROFILE_MUTATION_JARS" "$missing_jars" "$PROFILE_THRESHOLD_DEFAULT" "$PROFILE_LINE_LENGTH"
+    json_doctor "$WEBCAT_PROFILE" "$WEBCAT_CONFIG_PATH" "$java_ok" "$java_path" "$javac_ok" "$javac_path" "$PROFILE_KIND" "$PROFILE_DESCRIPTION" "$PROFILE_COMMANDS" "$PROFILE_TEST_BACKEND" "$PROFILE_STYLE_BACKEND" "$PROFILE_COVERAGE_BACKEND" "$PROFILE_MUTATION_BACKEND" "$PROFILE_COMPILE_RELEASE" "$PROFILE_REQUIRED_TOOLS" "$missing_tools" "$PROFILE_TEST_JARS" "$PROFILE_MUTATION_JARS" "$missing_jars" "$PROFILE_THRESHOLD_DEFAULT" "$PROFILE_LINE_LENGTH" "$PROFILE_EVIDENCE"
     ;;
   test)
     if [ "$WEBCAT_PROFILE" = "cs3114" ]; then
@@ -151,6 +153,14 @@ case "$COMMAND" in
       cs3114_mutate
     else
       json_unsupported "mutate" "mutate is not supported for profile: $WEBCAT_PROFILE"
+      exit 2
+    fi
+    ;;
+  style)
+    if [ "$PROFILE_STYLE_BACKEND" = "linelength" ]; then
+      style_linelength
+    else
+      json_unsupported "style" "style is not implemented for style_backend: ${PROFILE_STYLE_BACKEND:-none}"
       exit 2
     fi
     ;;
@@ -171,7 +181,7 @@ case "$COMMAND" in
     fi
     ;;
   *)
-    json_error "$COMMAND" "unknown_command" "unknown command: $COMMAND" "Supported commands: doctor, test, coverage, mutate, report."
+    json_error "$COMMAND" "unknown_command" "unknown command: $COMMAND" "Supported commands: doctor, test, style, coverage, mutate, report."
     exit 2
     ;;
 esac
