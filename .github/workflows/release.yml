@@ -17,6 +17,9 @@ on:
       - 'requirements.txt'
       - '.github/workflows/release.yml'
 
+permissions:
+  contents: read
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -26,16 +29,16 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
     - name: Set up Java
-      uses: actions/setup-java@v6
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
       with:
         distribution: temurin
         java-version: '21'
 
     - name: Set up Python
-      uses: actions/setup-python@v7
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
       with:
         python-version: '3.x'
 
@@ -59,7 +62,7 @@ jobs:
 
     - name: See if release exists
       id: check
-      uses: actions/github-script@v9
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
       with:
         script: |
           const tag = `v${{ steps.ver.outputs.version }}`;
@@ -81,7 +84,7 @@ jobs:
     - name: Create GitHub Release
       if: steps.check.outputs.exists == 'false'
       id: create
-      uses: softprops/action-gh-release@v3
+      uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
       with:
         tag_name: v${{ steps.ver.outputs.version }}
         name: v${{ steps.ver.outputs.version }}
@@ -100,7 +103,7 @@ jobs:
       shell: bash
     - name: Upload tarball to Release
       if: steps.check.outputs.exists == 'false'
-      uses: softprops/action-gh-release@v3
+      uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
       with:
         tag_name: v${{ steps.ver.outputs.version }}
         files: webcatcli-${{ steps.ver.outputs.version }}.tar.gz
