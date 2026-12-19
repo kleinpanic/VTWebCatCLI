@@ -1,8 +1,35 @@
 # Changelog
 
-All the good stuff in **WebcatCLI**, from the very first drop (v1.0.0) through the current version (**v1.1.2**)
+All the good stuff in **WebcatCLI**, from the very first drop (v1.0.0) onward.
 
 ---
+
+## [Unreleased]
+
+### Added
+- Add webcat style, validated against graded Web-CAT output
+- Define the style row contract and its schema:1 envelope
+- Surface profile line_length through webcat doctor
+- Record cs3114 line_length=80 with graded evidence
+- Vendor CS3114 PIT/JUnit jars with verified provenance
+- Add cs3114 jacoco coverage report
+- Add cs3114 local report parity output
+- Add profile-aware webcat cli
+
+### Changed
+- Record the Web-CAT grading model and the style-check validation
+
+### Fixed
+- Probe the JVM before passing the security-manager flag
+- Escape C0 control characters in json_escape
+- Ignore and guard .webcat-reports as a symlink, not just a directory
+- Stop failing on a locally-present .planning/
+- Harden cs3114 mutation fidelity
+- Harden profile-aware test runner
+- Report precise cs3114 mutation statuses
+- Restore root classic compatibility paths
+- Preserve classic public assets
+- Restore classic cli as first-class
 
 ## [1.1.5] - 2025-07-29
 
