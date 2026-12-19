@@ -1,5 +1,7 @@
 # VTWebCatCLI
 
+[![CI](https://github.com/kleinpanic/VTWebCatCLI/actions/workflows/ci.yml/badge.svg)](https://github.com/kleinpanic/VTWebCatCLI/actions/workflows/ci.yml)
+
 `VTWebCatCLI` is a local pre-submission checker for Virginia Tech Web-CAT
 Java courses. The project still supports the original Python checker workflow,
 and it is being extended with a profile-aware `webcat` runner for courses whose
@@ -202,3 +204,9 @@ matches that course.
 
 See `PUBLISHING.md`. The upgrade should land on `main` through the existing
 `kleinpanic/VTWebCatCLI` repository history, not as an unrelated replacement.
+
+## License
+
+`VTWebCatCLI` is released under the MIT License. See [`LICENSE`](LICENSE). The
+bundled third-party JARs under `jar/` and `templates/` keep their own licenses,
+recorded in `licenses/`.

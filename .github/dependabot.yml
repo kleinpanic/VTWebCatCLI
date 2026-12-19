@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Keep the CI/release workflow actions current.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Classic Python checker dependencies (requirements.txt).
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
