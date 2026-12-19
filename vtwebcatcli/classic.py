@@ -23,6 +23,7 @@ A self-contained WebCAT-style pre-submission checker:
 """
 
 import argparse
+import ast
 import atexit
 import json
 import shutil
@@ -36,6 +37,7 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 import logging
+import operator
 
 __version__ = "1.1.4"
 DEBUG = False
@@ -201,6 +203,38 @@ def detect_unreachable_branches(src_root):
             unreachable.add((fname, lineno))
     return unreachable
 
+_SAFE_COMPARE_OPS = {
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+}
+
+
+def _literal_compare_false(expr):
+    """Return True iff ``expr`` is a literal-only comparison that is always False.
+
+    ``expr`` is built from two Java literal values and a binary operator (e.g.
+    ``"5<3"``). We never run it through ``eval``: the operands come from the
+    student's Java source, so we parse the expression and evaluate it only when
+    it is a single comparison between two constants with a known comparison
+    operator. Anything else raises, which the caller treats as "not provably
+    false" and skips -- matching the original behaviour for unsupported forms.
+    """
+    tree = ast.parse(expr, mode='eval').body
+    if not (isinstance(tree, ast.Compare)
+            and len(tree.ops) == 1
+            and len(tree.comparators) == 1
+            and type(tree.ops[0]) in _SAFE_COMPARE_OPS
+            and isinstance(tree.left, ast.Constant)
+            and isinstance(tree.comparators[0], ast.Constant)):
+        raise ValueError(f'unsupported comparison: {expr!r}')
+    op_fn = _SAFE_COMPARE_OPS[type(tree.ops[0])]
+    return not op_fn(tree.left.value, tree.comparators[0].value)
+
+
 def detect_impossible_branches(src_root):
     """
     Parse each .java under src/ with javalang, look for IfStatement,
@@ -226,7 +260,7 @@ def detect_impossible_branches(src_root):
                     isinstance(or_, javalang.tree.Literal)):
                     expr = f"{ol.value}{op}{or_.value}"
                     try:
-                        if not eval(expr):
+                        if _literal_compare_false(expr):
                             ln = node.position.line
                             issues.append((str(path), ln, expr))
                     except Exception:
@@ -484,7 +518,7 @@ def check_file(path, rules):
     errs = []
     lines = Path(path).read_text(encoding='utf-8').splitlines(keepends=True)
     text  = ''.join(lines)
-    s, t = rules['style'], rules['testing']
+    s = rules['style']
 
     # PACKAGE-level checks…
     rel = Path(path).relative_to(Path(path).anchor)

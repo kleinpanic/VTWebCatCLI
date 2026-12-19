@@ -31,6 +31,12 @@ All the good stuff in **WebcatCLI**, from the very first drop (v1.0.0) onward.
 - Preserve classic public assets
 - Restore classic cli as first-class
 
+### Maintenance
+- Replaced the `eval()` used by `--detect-unreachable` impossible-branch detection with a safe AST-based comparison. The old code ran a string built from student Java literals through `eval`; the new path only evaluates a single constant-vs-constant comparison and skips anything else, so detection results are unchanged but untrusted source can no longer reach `eval`.
+- Dropped an unused local in `check_file()` (ruff F841); no behavior change.
+- Added `.github/dependabot.yml` for weekly `github-actions` and `pip` updates.
+- Added a CI status badge and a License section to the README.
+
 ## [1.1.5] - 2025-07-29
 
 ### Patch and upgrade:
