@@ -84,7 +84,7 @@ jobs:
     - name: Create GitHub Release
       if: steps.check.outputs.exists == 'false'
       id: create
-      uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
+      uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
       with:
         tag_name: v${{ steps.ver.outputs.version }}
         name: v${{ steps.ver.outputs.version }}
@@ -103,7 +103,7 @@ jobs:
       shell: bash
     - name: Upload tarball to Release
       if: steps.check.outputs.exists == 'false'
-      uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
+      uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
       with:
         tag_name: v${{ steps.ver.outputs.version }}
         files: webcatcli-${{ steps.ver.outputs.version }}.tar.gz
